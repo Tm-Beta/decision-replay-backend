@@ -107,6 +107,7 @@ const preferencesSchema = z.object({
         .optional(),
       customRole: z.string().trim().max(32).optional(),
       ageGroup: z.enum(["under_20", "20_26", "27_35", "36_45", "46_plus"]).optional(),
+      gender: z.enum(["male", "female", "prefer_not_to_say"]).optional(),
       goal: z
         .enum([
           "life_career",
