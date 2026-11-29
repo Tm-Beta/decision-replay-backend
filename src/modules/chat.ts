@@ -5,6 +5,7 @@ import { AuthenticatedRequest } from "../common/guards/auth.guard";
 
 export const chatRouter = Router();
 const DAILY_LIMIT = 20;
+const CHAT_UNAVAILABLE = "Chat is temporarily unavailable. Please try again later.";
 const dayKey = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Colombo",
@@ -269,10 +270,8 @@ chatRouter.post(
     }
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
-      throw err(
-        503,
-        "The AI assistant is not configured yet. Add GEMINI_API_KEY to the backend .env to enable Chat.",
-      );
+      console.warn("[chat] Provider credentials are missing.");
+      throw err(503, CHAT_UNAVAILABLE);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -401,9 +400,10 @@ chatRouter.post(
       } catch {}
 
       const context = buildCompactContext({ projects, decisions, plans, links });
-      const model = process.env.GEMINI_MODEL || "gemini-1.5-flash";
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
       if (!/^[a-zA-Z0-9._-]+$/.test(model)) {
-        throw err(503, "Assistant configuration is invalid.");
+        console.warn("[chat] Provider model ID is invalid.");
+        throw err(503, CHAT_UNAVAILABLE);
       }
 
       const response = await fetch(
@@ -447,7 +447,9 @@ chatRouter.post(
       );
 
       if (!response.ok) {
-        throw err(502, "The assistant is temporarily unavailable. Please try again.");
+        console.warn("[chat] Provider request failed.", { status: response.status });
+        const unavailable = [401, 403, 404, 429, 503].includes(response.status);
+        throw err(unavailable ? 503 : 502, CHAT_UNAVAILABLE);
       }
       const data = (await response.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] } }[];
